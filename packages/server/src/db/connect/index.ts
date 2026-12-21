@@ -7,14 +7,13 @@ import { DbFit as _DbFit, isObject, type DbFitOptions } from 'uxiu'
 import mysql2 from 'mysql2/promise'
 import { sys } from '@server/config'
 import { logger } from '@server/common'
-import init from './init'
 import { getType } from '@server/utils'
+import { createPool } from './utils/createPool'
 export * from '../utils'
 export type * from './types'
 
 const dbLogger = logger.category('db')
 const { host, port, database, user, password } = sys.config.mysql.connect
-await init()
 
 type DbCallContext = Pick<ProxyCtx, 'callName' | 'callPlace'>
 const dbCallContextStorage = new AsyncLocalStorage<DbCallContext>()
@@ -43,7 +42,7 @@ function getCallPlace(stack: string[]) {
 }
 
 // 创建连接池
-export const pool = mysql2.createPool({
+export const pool = createPool({
 	host,
 	port,
 	database,

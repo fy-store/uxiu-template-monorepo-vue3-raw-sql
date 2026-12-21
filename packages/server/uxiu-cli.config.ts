@@ -11,6 +11,7 @@ export default defineBuild({
 	reserveDependencies: ['@koa/router', '@koa/send', 'koa', 'path-to-regexp', 'pino'],
 	entry: {
 		'src/index': './src/',
+		'scripts/clear': './scripts/clear.ts',
 		'scripts/key': './scripts/key.ts',
 		'scripts/keyPair': './scripts/keyPair.ts',
 		'scripts/initRoot': './scripts/initRoot.ts',
@@ -56,6 +57,7 @@ export default defineBuild({
 				// 合并脚本
 				packageJson.main = './src/index.js'
 				packageJson.scripts.start = 'node ./src/index.js'
+				packageJson.scripts['clear'] = 'node ./scripts/clear.js'
 				packageJson.scripts['key'] = 'node ./scripts/key.js'
 				packageJson.scripts['key:pair'] = 'node ./scripts/keyPair.js'
 				packageJson.scripts['init:root'] = 'node ./scripts/initRoot.js'

@@ -41,10 +41,13 @@ function printStep(index: number, total: number, tableName: string) {
 }
 
 async function init() {
-	console.clear()
 	const total = tableOptions.length
 
 	printBlock('数据库初始化开始', `目标库: ${host}:${port}/${database} | 待处理数据表: ${total}`)
+
+	console.log(styleText('yellow', `正在检查数据库: ${database}`))
+	await mysqlUtil.ensureDatabase(database)
+	console.log(styleText('green', `      完成: ${database}`))
 
 	await mysqlUtil.getConnection()
 

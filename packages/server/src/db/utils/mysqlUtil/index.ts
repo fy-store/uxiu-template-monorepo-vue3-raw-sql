@@ -1,5 +1,3 @@
-import type { DbFitEvents, DbFitOptions } from 'uxiu'
-import { Bus, type InterfaceToType } from 'event-imt'
 import {
 	checkNameSchema,
 	columnSchema,
@@ -32,7 +30,7 @@ import type {
 	MySQLUtilDbFitOps,
 	MySQLUtilDbFitEvents
 } from './types'
-import { DbFit, isObject, readonly } from 'uxiu'
+import { DbFit, isObject, readonly, type DbFitOptions } from 'uxiu'
 import mysql2 from 'mysql2/promise'
 export type * from './types'
 export * from './schema'
@@ -43,7 +41,7 @@ export * from './schema'
  * - 默认编码使用 `utf8mb4`, 以支持完整的 `Unicode` 字符集
  * - 默认使用参数化查询, 对于一些无法参数化的操作限制输入格式以及 ` 拼接
  */
-export class MySQLUtil extends DbFit {
+export class MySQLUtil extends DbFit<DbFitOptions, MySQLUtilDbFitEvents> {
 	/** 连接池 */
 	private _pool: mysql2.Pool
 	/** 连接池配置 */
@@ -90,10 +88,6 @@ export class MySQLUtil extends DbFit {
 	/** 申请的连接是否已完成, 未完成无法执行 sql 语句 */
 	get isConnectDone() {
 		return this._isConnectDone
-	}
-
-	get bus(): Bus<InterfaceToType<DbFitEvents<this> & MySQLUtilDbFitEvents>> {
-		return super.bus
 	}
 
 	/**

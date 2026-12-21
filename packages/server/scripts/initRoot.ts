@@ -29,7 +29,6 @@ function printInfo(label: string, value: string, color: 'green' | 'yellow' = 'gr
 }
 
 async function init() {
-	console.clear()
 	printBlock('初始管理员初始化开始', `账号: ${userConf.account}`)
 
 	const admin = new DbAdmin({ ctx: null })

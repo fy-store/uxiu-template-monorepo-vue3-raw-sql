@@ -11,6 +11,7 @@
     "build": "uxiu-cli build",
     "dev": "cross-env NODE_ENV=development tsx watch ./src/index.ts",
     "debug": "cross-env NODE_ENV=development tsx watch --inspect-brk ./src/index.ts",
+    "clear": "cross-env NODE_ENV=development tsx ./scripts/clear.ts",
     "key": "cross-env NODE_ENV=development tsx ./scripts/key.ts",
     "key:pair": "cross-env NODE_ENV=development tsx ./scripts/keyPair.ts",
     "init:root": "cross-env NODE_ENV=development tsx ./scripts/initRoot.ts",
@@ -40,7 +41,6 @@
     "@types/koa__cors": "^5.0.1",
     "@types/koa__multer": "^2.0.8",
     "@types/nodemailer": "^8.0.2",
-    "cross-env": "^10.1.0",
     "prettier": "^3.9.5",
     "typescript": "^7.0.2",
     "uxiu-cli": "0.10.3"
