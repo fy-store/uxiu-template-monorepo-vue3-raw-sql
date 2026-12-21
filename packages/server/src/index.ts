@@ -30,14 +30,7 @@ createApp({
 			cors({
 				credentials: true,
 				origin(koaCtx) {
-					const allowed = [
-						`http://localhost`,
-						`http://127.0.0.1`,
-						`http://${primaryIP}`,
-						sys.config.domain,
-						`${sys.config.domain}:${sys.config.port}`
-					]
-					if (process.env.NODE_ENV === 'development' || allowed.some((it) => koaCtx.origin?.includes(it))) {
+					if (process.env.NODE_ENV === 'development') {
 						return koaCtx.origin
 					}
 					return ''
