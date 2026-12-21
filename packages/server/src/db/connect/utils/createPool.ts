@@ -16,6 +16,7 @@ export function createPool(op: mysql2.PoolOptions) {
 		keepAliveInitialDelay: 0,
 		maxIdle: 10,
 		idleTimeout: 0,
+		allowPublicKeyRetrieval: true,
 		...op
 	})
 }

@@ -33,7 +33,7 @@ export interface IdentitySession {
 	/** api 和菜单的权限列表 */
 	permission: Permission
 	/** 文件访问 key ID */
-	fileRequestKeyId: number
+	fileRequestKeyId?: number
 }
 
 /** api 和菜单权限树配置项(仅为配置, 非具体权限结果) */

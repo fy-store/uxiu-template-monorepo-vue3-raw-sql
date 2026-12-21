@@ -4,53 +4,48 @@ import { DbSessionInfo } from '@server/db'
 import { SessionStore, everydayTask } from 'uxiu'
 import { sys } from '@server/config'
 
-const map = new Map()
-const sessionInfo = new DbSessionInfo({ ctx: null })
-const sessionList = await sessionInfo.getList()
-sessionInfo.submit()
-sessionList.forEach((it) => {
-	map.set(it.id, it.value)
-})
-
 export const sessionStore = new SessionStore().create<SessionType>({
 	store: {
 		async add(id, value) {
-			map.set(id, value)
 			using sessionInfo = new DbSessionInfo({ ctx: null })
 			await sessionInfo.create(id, value)
-			const r = map.get(id)
+			const result = await sessionInfo.get(id)
 			await sessionInfo.submit()
-			return r
+			return result.value
 		},
 
 		async get(id) {
-			return map.get(id)
+			using sessionInfo = new DbSessionInfo({ ctx: null })
+			const result = await sessionInfo.get(id)
+			return result.value
 		},
 
 		async set(id, value) {
-			map.set(id, value)
 			using sessionInfo = new DbSessionInfo({ ctx: null })
 			await sessionInfo.update(id, value)
-			const r = map.get(id)
+			const result = await sessionInfo.get(id)
 			await sessionInfo.submit()
-			return r
+			return result.value
 		},
 
 		async del(id) {
 			using sessionInfo = new DbSessionInfo({ ctx: null })
 			await sessionInfo.del(id)
-			const data = map.get(id)
-			map.delete(id)
+			const data = await sessionInfo.get(id)
 			await sessionInfo.submit()
-			return data
+			return data.value
 		},
 		async each(fn) {
-			map.forEach((value, id) => {
-				fn(id, value)
+			using sessionInfo = new DbSessionInfo({ ctx: null })
+			const data = await sessionInfo.getList()
+			data.forEach(async (item) => {
+				fn(item.id, item.value)
 			})
 		},
 		async length() {
-			return map.size
+			using sessionInfo = new DbSessionInfo({ ctx: null })
+			const data = await sessionInfo.getCount()
+			return data.count
 		}
 	}
 })

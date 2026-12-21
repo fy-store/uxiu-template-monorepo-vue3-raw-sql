@@ -20,7 +20,8 @@ const mysqlUtil = new MySQLUtil({
 		enableKeepAlive: true,
 		keepAliveInitialDelay: 0,
 		maxIdle: 10,
-		idleTimeout: 0
+		idleTimeout: 0,
+		allowPublicKeyRetrieval: true
 	}
 })
 
