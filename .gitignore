@@ -1,5 +1,3 @@
 node_modules
 dist
 .trae
-
-pnpm-lock.yaml
