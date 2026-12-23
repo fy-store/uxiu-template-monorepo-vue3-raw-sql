@@ -52,6 +52,7 @@
 	import { account } from '@/api'
 	import { useUserInfo } from '@/stores/useUserInfo'
 	import { useTheme } from '@/stores/useTheme'
+	import { useRouteHistory } from '@/stores/useRouteHistory'
 
 	const formData = ref({
 		account: '',
@@ -104,7 +105,10 @@
 
 		await userInfo.refreshInfo()
 		await useTheme().refreshFromServer()
-		router.push('/')
+		router.push('/').then(() => {
+			const routeHistory = useRouteHistory()
+			routeHistory.removeByPath('/login')
+		})
 	}
 </script>
 
