@@ -35,7 +35,7 @@ export interface SensitiveInfoOptions {
 }
 
 /** 名单拦截配置 */
-export interface NameListInterceptOptions {
+export interface NameListInterceptHandleOptions {
 	/** 黑名单IP列表 */
 	blacklistIps?: Set<string>
 	/** 高风险IP列表 */
@@ -108,10 +108,10 @@ export const defaultNameListInterceptConfig = {
 		/** 敏感内容规则, 默认不配置 */
 		patterns: [] as (string | RegExp)[]
 	},
-	/** 敏感访问达到 5 次后标记为高风险IP */
-	highRiskThreshold: 5,
-	/** 高风险IP敏感访问达到 5 次后加入黑名单 */
-	blacklistThreshold: 5,
+	/** 敏感访问达到 20 次后标记为高风险IP */
+	highRiskThreshold: 20,
+	/** 高风险IP敏感访问达到 10 次后加入黑名单 */
+	blacklistThreshold: 10,
 	/** 高风险标记保留 10 分钟 */
 	highRiskDurationMs: 10 * 60_000,
 	/** 敏感记录保留 10 分钟 */
@@ -142,6 +142,73 @@ interface AccessCount {
 	expireAt: number
 }
 
+/** 序列化后的正则规则 */
+export interface SerializedRegExpRule {
+	/** 正则表达式源字符串 */
+	source: string
+	/** 正则表达式标志 */
+	flags: string
+}
+
+/** 序列化后的规则 */
+export type SerializedRule = string | SerializedRegExpRule
+
+/** 名单拦截处理器状态快照 */
+export interface NameListInterceptSnapshot {
+	/** 黑名单IP列表 */
+	blacklistIps: string[]
+	/** 高风险IP列表 */
+	highRiskIps: string[]
+	/** IP请求记录 */
+	ipRecord: Record<string, IpRecord[]>
+	/** 高频访问判定配置 */
+	frequentAccess: Required<FrequentAccessOptions>
+	/** 敏感接口列表 */
+	sensitiveApis: SerializedRule[]
+	/** 敏感信息判定配置 */
+	sensitiveInfo: {
+		/** 敏感字段名列表 */
+		fields: string[]
+		/** 敏感内容规则 */
+		patterns: SerializedRule[]
+	}
+	/** 敏感访问达到该次数后标记为高风险IP */
+	highRiskThreshold: number
+	/** 高风险IP敏感访问达到该次数后加入黑名单 */
+	blacklistThreshold: number
+	/** 高风险标记保留时长(毫秒) */
+	highRiskDurationMs: number
+	/** 敏感记录保留时长(毫秒) */
+	recordRetentionMs: number
+	/** 清理敏感记录的定时器间隔(毫秒) */
+	cleanupIntervalMs: number
+	/** 是否开启定时清理 */
+	enableCleanupTimer: boolean
+	/** 各IP对各接口的访问时间记录 */
+	requestTimes: Record<string, Record<string, number[]>>
+	/** 各IP敏感访问次数统计 */
+	sensitiveAccessCounts: Record<string, AccessCount>
+	/** 各高风险IP敏感访问次数统计 */
+	highRiskSensitiveCounts: Record<string, AccessCount>
+	/** 高风险IP标记到期时间 */
+	highRiskExpireAt: Record<string, number>
+}
+
+/**
+ * 序列化敏感规则
+ * @param rule 字符串或正则规则
+ * @returns 可JSON序列化的规则
+ */
+function serializeRule(rule: string | RegExp): SerializedRule {
+	if (rule instanceof RegExp) {
+		return {
+			source: rule.source,
+			flags: rule.flags
+		}
+	}
+	return rule
+}
+
 /** 名单拦截处理器 */
 export class NameListInterceptHandler {
 	/** 解析默认值后的名单拦截配置 */
@@ -161,7 +228,7 @@ export class NameListInterceptHandler {
 	 * 创建名单拦截处理器
 	 * @param defaultData 名单拦截配置
 	 */
-	constructor(defaultData: NameListInterceptOptions = {}) {
+	constructor(defaultData: NameListInterceptHandleOptions = {}) {
 		this.data = {
 			blacklistIps: defaultData.blacklistIps ?? new Set<string>(),
 			highRiskIps: defaultData.highRiskIps ?? new Set<string>(),
@@ -501,6 +568,44 @@ export class NameListInterceptHandler {
 	destroy(): void {
 		this.stopCleanupTimer()
 	}
+
+	/**
+	 * 获取可序列化的处理器状态快照
+	 * @returns 包含所有数据的快照对象
+	 */
+	toJSON(): NameListInterceptSnapshot {
+		return {
+			blacklistIps: [...this.data.blacklistIps],
+			highRiskIps: [...this.data.highRiskIps],
+			ipRecord: Object.fromEntries(this.data.ipRecord),
+			frequentAccess: { ...this.data.frequentAccess },
+			sensitiveApis: this.data.sensitiveApis.map(serializeRule),
+			sensitiveInfo: {
+				fields: [...this.data.sensitiveInfo.fields],
+				patterns: this.data.sensitiveInfo.patterns.map(serializeRule)
+			},
+			highRiskThreshold: this.data.highRiskThreshold,
+			blacklistThreshold: this.data.blacklistThreshold,
+			highRiskDurationMs: this.data.highRiskDurationMs,
+			recordRetentionMs: this.data.recordRetentionMs,
+			cleanupIntervalMs: this.data.cleanupIntervalMs,
+			enableCleanupTimer: this.data.enableCleanupTimer,
+			requestTimes: Object.fromEntries(
+				[...this.requestTimes].map(([ip, pathTimes]) => [ip, Object.fromEntries(pathTimes)])
+			),
+			sensitiveAccessCounts: Object.fromEntries(
+				[...this.sensitiveAccessCounts].map(([ip, accessCount]) => [ip, { ...accessCount }])
+			),
+			highRiskSensitiveCounts: Object.fromEntries(
+				[...this.highRiskSensitiveCounts].map(([ip, accessCount]) => [ip, { ...accessCount }])
+			),
+			highRiskExpireAt: Object.fromEntries(this.highRiskExpireAt)
+		}
+	}
+}
+
+export interface NameListInterceptOptions {
+	mountNameListInterceptHandler: boolean
 }
 
 /**
@@ -512,13 +617,17 @@ export class NameListInterceptHandler {
  * - 自动记录敏感及高风险IP请求
  * - 定时释放过期敏感记录及高风险标记
  * @param handler 名单拦截处理函数
+ * @param options 配置选项
  * @returns 中间件函数
  */
-export function nameListIntercept(handler: NameListInterceptHandler) {
+export function nameListIntercept(handler: NameListInterceptHandler, options?: NameListInterceptOptions) {
 	if (!(handler instanceof NameListInterceptHandler)) {
 		throw new Error('handler must be instanceof NameListInterceptHandler')
 	}
 	return async (ctx: Context, next: Next) => {
+		if (options?.mountNameListInterceptHandler) {
+			ctx.nameListInterceptHandler = handler
+		}
 		const ip = ctx.ip
 		if (await handler.isBlacklistIp(ip)) {
 			await handler.blacklistIpError(ctx)

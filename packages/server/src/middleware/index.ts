@@ -1,6 +1,6 @@
 export * from './errorHandler'
 export * from './preventInjection'
-export * from './accessLog'
+export * from './recordLog'
 export * from './staticFile'
 export * from './notFound'
 export * from './nameListIntercept'

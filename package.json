@@ -1,7 +1,7 @@
 {
   "type": "module",
   "name": "uxiu-template-monorepo-vue3-raw-sql",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Vue 3 + Koa 3 系统模板",
   "scripts": {
     "build:first": "pnpm -r build && cross-env BUILD_MODE=first tsx ./scripts/moveDist.ts",
