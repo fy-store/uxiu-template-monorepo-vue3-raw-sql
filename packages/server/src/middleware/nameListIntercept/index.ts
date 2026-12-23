@@ -48,6 +48,12 @@ export interface NameListInterceptOptions {
 	sensitiveApis?: (string | RegExp)[]
 	/** 敏感信息判定配置 */
 	sensitiveInfo?: SensitiveInfoOptions
+	/** 敏感访问达到该次数后标记为高风险IP */
+	highRiskThreshold?: number
+	/** 高风险IP敏感访问达到该次数后加入黑名单 */
+	blacklistThreshold?: number
+	/** 高风险标记保留时长(毫秒), 到期后由定时器移除 */
+	highRiskDurationMs?: number
 	/** 敏感记录保留时长(毫秒), 超时后由定时器释放 */
 	recordRetentionMs?: number
 	/** 清理敏感记录的定时器间隔(毫秒) */
@@ -70,6 +76,12 @@ export interface ResolvedNameListInterceptOptions {
 	sensitiveApis: (string | RegExp)[]
 	/** 敏感信息判定配置 */
 	sensitiveInfo: Required<SensitiveInfoOptions>
+	/** 敏感访问达到该次数后标记为高风险IP */
+	highRiskThreshold: number
+	/** 高风险IP敏感访问达到该次数后加入黑名单 */
+	blacklistThreshold: number
+	/** 高风险标记保留时长(毫秒) */
+	highRiskDurationMs: number
 	/** 敏感记录保留时长(毫秒) */
 	recordRetentionMs: number
 	/** 清理敏感记录的定时器间隔(毫秒) */
@@ -96,10 +108,16 @@ export const defaultNameListInterceptConfig = {
 		/** 敏感内容规则, 默认不配置 */
 		patterns: [] as (string | RegExp)[]
 	},
+	/** 敏感访问达到 5 次后标记为高风险IP */
+	highRiskThreshold: 5,
+	/** 高风险IP敏感访问达到 5 次后加入黑名单 */
+	blacklistThreshold: 5,
+	/** 高风险标记保留 10 分钟 */
+	highRiskDurationMs: 10 * 60_000,
 	/** 敏感记录保留 10 分钟 */
 	recordRetentionMs: 10 * 60_000,
-	/** 每 1 分钟清理一次 */
-	cleanupIntervalMs: 60_000,
+	/** 每 10 分钟清理一次 */
+	cleanupIntervalMs: 10 * 60_000,
 	/** 默认开启定时清理 */
 	enableCleanupTimer: true
 }
@@ -116,14 +134,26 @@ function toTimestamp(time: number | string | Date): number {
 	return Number.isNaN(timestamp) ? 0 : timestamp
 }
 
+/** 访问次数统计 */
+interface AccessCount {
+	/** 访问次数 */
+	count: number
+	/** 统计到期时间戳(毫秒) */
+	expireAt: number
+}
+
 /** 名单拦截处理器 */
 export class NameListInterceptHandler {
 	/** 解析默认值后的名单拦截配置 */
 	data: ResolvedNameListInterceptOptions
 	/** 各IP对各接口的访问时间记录, 用于高频访问判定 */
 	private requestTimes = new Map<string, Map<string, number[]>>()
-	/** 自动封禁的IP及到期时间 */
-	private autoBlockedIps = new Map<string, number>()
+	/** 各IP敏感访问次数统计 */
+	private sensitiveAccessCounts = new Map<string, AccessCount>()
+	/** 各高风险IP敏感访问次数统计 */
+	private highRiskSensitiveCounts = new Map<string, AccessCount>()
+	/** 高风险IP标记到期时间 */
+	private highRiskExpireAt = new Map<string, number>()
 	/** 定时清理器 */
 	private cleanupTimer?: ReturnType<typeof setInterval>
 
@@ -145,6 +175,9 @@ export class NameListInterceptHandler {
 				fields: defaultData.sensitiveInfo?.fields ?? defaultNameListInterceptConfig.sensitiveInfo.fields,
 				patterns: defaultData.sensitiveInfo?.patterns ?? defaultNameListInterceptConfig.sensitiveInfo.patterns
 			},
+			highRiskThreshold: defaultData.highRiskThreshold ?? defaultNameListInterceptConfig.highRiskThreshold,
+			blacklistThreshold: defaultData.blacklistThreshold ?? defaultNameListInterceptConfig.blacklistThreshold,
+			highRiskDurationMs: defaultData.highRiskDurationMs ?? defaultNameListInterceptConfig.highRiskDurationMs,
 			recordRetentionMs: defaultData.recordRetentionMs ?? defaultNameListInterceptConfig.recordRetentionMs,
 			cleanupIntervalMs: defaultData.cleanupIntervalMs ?? defaultNameListInterceptConfig.cleanupIntervalMs,
 			enableCleanupTimer: defaultData.enableCleanupTimer ?? defaultNameListInterceptConfig.enableCleanupTimer
@@ -344,7 +377,39 @@ export class NameListInterceptHandler {
 	}
 
 	/**
-	 * 标记为高风险IP, 记录请求并限制访问
+	 * 记录一次敏感访问并返回累计次数
+	 * @param ip IP地址
+	 * @param now 当前时间戳(毫秒)
+	 * @returns 累计敏感访问次数
+	 */
+	recordSensitiveAccess(ip: string, now = Date.now()): number {
+		const existing = this.sensitiveAccessCounts.get(ip)
+		const count = (existing && existing.expireAt > now ? existing.count : 0) + 1
+		this.sensitiveAccessCounts.set(ip, {
+			count,
+			expireAt: now + this.data.recordRetentionMs
+		})
+		return count
+	}
+
+	/**
+	 * 记录一次高风险IP的敏感访问并返回累计次数
+	 * @param ip IP地址
+	 * @param now 当前时间戳(毫秒)
+	 * @returns 高风险状态下累计敏感访问次数
+	 */
+	recordHighRiskSensitiveAccess(ip: string, now = Date.now()): number {
+		const existing = this.highRiskSensitiveCounts.get(ip)
+		const count = (existing && existing.expireAt > now ? existing.count : 0) + 1
+		this.highRiskSensitiveCounts.set(ip, {
+			count,
+			expireAt: now + this.data.recordRetentionMs
+		})
+		return count
+	}
+
+	/**
+	 * 标记为高风险IP, 记录请求并设置定期移除时间
 	 * @param ip IP地址
 	 * @param record 请求记录
 	 */
@@ -353,12 +418,13 @@ export class NameListInterceptHandler {
 			await this.addIpRecord(ip, record)
 		}
 		await this.addHighRiskIp(ip)
-		await this.addBlacklistIp(ip)
-		this.autoBlockedIps.set(ip, Date.now() + this.data.recordRetentionMs)
+		this.sensitiveAccessCounts.delete(ip)
+		this.highRiskSensitiveCounts.delete(ip)
+		this.highRiskExpireAt.set(ip, Date.now() + this.data.highRiskDurationMs)
 	}
 
 	/**
-	 * 清理过期的访问记录、敏感记录并释放自动封禁的IP
+	 * 清理过期的访问记录、敏感记录及高风险标记
 	 */
 	async cleanup(): Promise<void> {
 		const now = Date.now()
@@ -388,12 +454,23 @@ export class NameListInterceptHandler {
 			}
 		}
 
-		for (const [ip, expireAt] of this.autoBlockedIps) {
-			const hasValidRecord = (this.data.ipRecord.get(ip)?.length ?? 0) > 0
-			if (expireAt <= now && !hasValidRecord) {
-				this.autoBlockedIps.delete(ip)
+		for (const [ip, accessCount] of this.sensitiveAccessCounts) {
+			if (accessCount.expireAt <= now) {
+				this.sensitiveAccessCounts.delete(ip)
+			}
+		}
+
+		for (const [ip, accessCount] of this.highRiskSensitiveCounts) {
+			if (accessCount.expireAt <= now) {
+				this.highRiskSensitiveCounts.delete(ip)
+			}
+		}
+
+		for (const [ip, expireAt] of this.highRiskExpireAt) {
+			if (expireAt <= now) {
+				this.highRiskExpireAt.delete(ip)
+				this.highRiskSensitiveCounts.delete(ip)
 				await this.removeHighRiskIp(ip)
-				await this.removeBlacklistIp(ip)
 			}
 		}
 	}
@@ -417,15 +494,23 @@ export class NameListInterceptHandler {
 		clearInterval(this.cleanupTimer)
 		this.cleanupTimer = undefined
 	}
+
+	/**
+	 * 销毁处理器, 移除所有副作用(例如定时器)
+	 */
+	destroy(): void {
+		this.stopCleanupTimer()
+	}
 }
 
 /**
  * 名单拦截中间件
  * - 自动拦截黑名单IP
  * - 自动拦截高风险IP
- * - 指定时间内高频访问、访问敏感接口或传入敏感信息时标记为高风险IP并限制访问
- * - 自动记录高风险IP请求
- * - 定时释放过期敏感记录及自动封禁的IP
+ * - 敏感访问达到阈值后标记为高风险IP并限制访问
+ * - 高风险IP多次敏感访问后加入黑名单
+ * - 自动记录敏感及高风险IP请求
+ * - 定时释放过期敏感记录及高风险标记
  * @param handler 名单拦截处理函数
  * @returns 中间件函数
  */
@@ -451,13 +536,6 @@ export function nameListIntercept(handler: NameListInterceptHandler) {
 			requestHeaders: ctx.headers as Record<string, string>
 		}
 
-		if (await handler.isHighRiskIp(ip)) {
-			await handler.addIpRecord(ip, record)
-			await handler.addBlacklistIp(ip)
-			await handler.highRiskIpError(ctx)
-			return
-		}
-
 		const isFrequent = handler.recordAccess(ip, ctx.path, now)
 		const isSensitiveApi = handler.isSensitiveApi(ctx.path)
 		const isSensitiveInfo = handler.isSensitiveInfo({
@@ -466,11 +544,30 @@ export function nameListIntercept(handler: NameListInterceptHandler) {
 			body: ctx.request.body,
 			headers: ctx.headers
 		})
+		const isSensitiveAccess = isFrequent || isSensitiveApi || isSensitiveInfo
 
-		if (isFrequent || isSensitiveApi || isSensitiveInfo) {
-			await handler.markHighRiskIp(ip, record)
+		if (await handler.isHighRiskIp(ip)) {
+			await handler.addIpRecord(ip, record)
+			if (isSensitiveAccess) {
+				const count = handler.recordHighRiskSensitiveAccess(ip, now)
+				if (count >= handler.data.blacklistThreshold) {
+					await handler.addBlacklistIp(ip)
+					await handler.blacklistIpError(ctx)
+					return
+				}
+			}
 			await handler.highRiskIpError(ctx)
 			return
+		}
+
+		if (isSensitiveAccess) {
+			await handler.addIpRecord(ip, record)
+			const count = handler.recordSensitiveAccess(ip, now)
+			if (count >= handler.data.highRiskThreshold) {
+				await handler.markHighRiskIp(ip)
+				await handler.highRiskIpError(ctx)
+				return
+			}
 		}
 
 		await next()
