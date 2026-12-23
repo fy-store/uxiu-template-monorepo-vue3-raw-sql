@@ -30,8 +30,8 @@ export const sessionStore = new SessionStore().create<SessionType>({
 
 		async del(id) {
 			using sessionInfo = new DbSessionInfo({ ctx: null })
-			await sessionInfo.del(id)
 			const data = await sessionInfo.get(id)
+			await sessionInfo.del(id)
 			await sessionInfo.submit()
 			return data.value
 		},
