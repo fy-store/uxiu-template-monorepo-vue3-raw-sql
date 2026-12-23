@@ -1,6 +1,7 @@
 import { NameListInterceptHandler } from '@server/middleware'
 import { sys } from '@server/config'
 import fs from 'fs/promises'
+import { FileManage } from '@server/utils'
 import path from 'path'
 
 export const blacklistPath = path.join(process.cwd(), sys.config.nameList.storage.blacklist)
@@ -32,6 +33,7 @@ export class CustomNameListInterceptHandler extends NameListInterceptHandler {
 
 export async function getBlacklistIps() {
 	const blacklistIps = new Set<string>()
+	if (!(await new FileManage().isFileExist(blacklistPath))) return blacklistIps
 	const content = await fs.readFile(blacklistPath, 'utf8')
 	for (const line of content.split(/\r?\n/)) {
 		const ip = line.trim()
