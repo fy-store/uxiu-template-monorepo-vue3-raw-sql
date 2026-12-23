@@ -49,7 +49,7 @@ try {
 	if (fm.isFileExistSync(archivePath)) {
 		await fm.remove(archivePath)
 	}
-	const excludeNames = isFirst ? [archiveName] : [archiveName, 'sys.config.json5']
+	const excludeNames = isFirst ? [archiveName] : [archiveName, 'sys.config.json5', 'node_modules']
 	await create(
 		{
 			gzip: true,
