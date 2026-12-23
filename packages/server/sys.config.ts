@@ -82,5 +82,11 @@ nxu+9wvIBxIHS6EQ43+uTsI=
 			account: 'root',
 			name: '初始管理员'
 		}
+	},
+	nameList: {
+		sensitiveApis: ['/login/admin'],
+		storage: {
+			blacklist: './blacklist'
+		}
 	}
 })

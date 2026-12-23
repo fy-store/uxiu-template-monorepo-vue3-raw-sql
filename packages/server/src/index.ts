@@ -7,15 +7,8 @@ import { bodyParser } from '@koa/bodyparser'
 import cors from '@koa/cors'
 import { styleText } from 'node:util'
 import { sys } from '@server/config'
-import {
-	errorHandler,
-	preventInjection,
-	recordLog,
-	notFound,
-	nameListIntercept,
-	NameListInterceptHandler
-} from '@server/middleware'
-export type * from '@server/api/index'
+import { errorHandler, preventInjection, recordLog, notFound, nameListIntercept } from '@server/middleware'
+import { CustomNameListInterceptHandler, getBlacklistIps } from './common'
 
 const primaryIP = getLocalIP.getPrimaryLocalIP()
 createApp({
@@ -45,15 +38,11 @@ createApp({
 			})
 		)
 		ctx.app.use(recordLog())
-		class CustomNameListInterceptHandler extends NameListInterceptHandler {
-			isSensitiveApi(path: string): boolean {
-				const sensitiveApis = ['/login/admin']
-				const r = sensitiveApis.some((item) => path.includes(item))
-				if (r) return r
-				return super.isSensitiveApi(path)
-			}
-		}
-		ctx.app.use(nameListIntercept(new CustomNameListInterceptHandler(), { mountNameListInterceptHandler: true }))
+		ctx.app.use(
+			nameListIntercept(new CustomNameListInterceptHandler({ blacklistIps: await getBlacklistIps() }), {
+				mountNameListInterceptHandler: true
+			})
+		)
 		// 内部 API 与 openApi 各自挂载自己的会话注入与鉴权中间件
 		const { router } = await import('./api')
 		const { openApiRouter } = await import('./openApi')
