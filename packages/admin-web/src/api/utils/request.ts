@@ -18,8 +18,7 @@ request.interceptors.request.use((req) => {
 request.interceptors.response.use(
 	(res) => {
 		if (res.status >= 200 && res.status < 300) {
-			// 未登录访客可直接使用编辑器等公开能力, 仅在登录态失效(存在 token 仍被判定未登录)时才跳转登录页
-			if (res.data?.code === -1 && localStorage.getItem(persistenceKeys.TOKEN)) {
+			if (res.data?.code === -1) {
 				localStorage.removeItem(persistenceKeys.TOKEN)
 				router.push('/login')
 			}
