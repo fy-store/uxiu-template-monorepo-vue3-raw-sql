@@ -155,11 +155,14 @@ export const useRouteHistory = defineStore('routeHistory', () => {
 		})
 	})
 
-	return reactive({
+	const result = reactive({
+		/** 当前激活项 */
 		current,
+		/** 判断是否存在指定 path 的项 */
 		hasPath,
+		/** 路由历史记录 */
 		history: readonly(history),
-
+		/** 改变指定 path 的标题 */
 		changeTitle(path: string, newTitle: string) {
 			const item = history.value.find((it) => it.path === path)
 			if (item) {
@@ -169,16 +172,20 @@ export const useRouteHistory = defineStore('routeHistory', () => {
 			}
 		},
 
-		removeByIndex(i: number) {
+		/**
+		 * 移除指定索引的项
+		 * @returns 是否移除成功
+		 */
+		removeByIndex(i: number): boolean {
 			const currentItem = history.value[i]
 			// 固定标签页不可关闭
-			if (!currentItem || isFixed(currentItem.path)) return
+			if (!currentItem || isFixed(currentItem.path)) return false
 			const previousItem = history.value[i - 1]
 			const nextItem = history.value[i + 1]
 
 			// 移除指定项
 			const removed = history.value.splice(i, 1)
-			if (!removed.length) return
+			if (!removed.length) return false
 			// 生成对应名字, 从缓存中移除
 			cacheComponent.cache.delete(cacheComponent.getName(removed[0]!.path))
 
@@ -187,24 +194,33 @@ export const useRouteHistory = defineStore('routeHistory', () => {
 					if (currentItem?.active) {
 						isPushHistory.value = false
 						isPushCacheMap.value = false
-						if (router.currentRoute.value.path === nextItem.path) return
+						if (router.currentRoute.value.path === nextItem.path) return true
 						router.push(nextItem.path)
 					}
-					return
+					return true
 				}
 				isPushHistory.value = false
 				isPushCacheMap.value = false
 				router.push('/')
-				return
+				return true
 			}
 			if (currentItem?.active) {
 				isPushHistory.value = false
 				isPushCacheMap.value = false
-				if (router.currentRoute.value.path === previousItem.path) return
+				if (router.currentRoute.value.path === previousItem.path) return true
 				router.push(previousItem.path)
 			}
+			return true
 		},
-
+		/** 移除指定 path 的项 */
+		removeByPath(path: string) {
+			const i = history.value.findIndex((it) => it.path === path)
+			if (i !== -1) {
+				return result.removeByIndex(i)
+			}
+			return false
+		},
+		/** 清空所有项 */
 		clear() {
 			if (current.value) {
 				isPushHistory.value = false
@@ -214,7 +230,7 @@ export const useRouteHistory = defineStore('routeHistory', () => {
 			// 固定标签页保留, 其余移除并释放其缓存
 			removeItems((it) => !isFixed(it.path))
 		},
-
+		/** 关闭其他所有项 */
 		closeOther() {
 			const currentPath = route.path
 			// 固定标签页与当前页保留, 其余移除并释放其缓存
@@ -222,7 +238,8 @@ export const useRouteHistory = defineStore('routeHistory', () => {
 			// 当前页不在历史中时补一条(例如错误页)
 			push({ path: currentPath, title: resolveTitle(route.meta, currentPath), route })
 		},
-
+		/** 判断是否为固定标签页 */
 		isFixed
 	})
+	return result
 })
