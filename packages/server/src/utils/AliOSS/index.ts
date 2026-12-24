@@ -201,13 +201,15 @@ export class AliOSS {
 	 * @param options OSS 连接配置。AccessKey 应具备目标 Bucket 所需的最小权限。
 	 */
 	constructor(options: AliOSSOptions) {
-		const { accessKeyId, accessKeySecret, bucket, region, secure = true } = options
+		const { accessKeyId, accessKeySecret, bucket, region, secure = true, endpoint, cname = false } = options
 		this.client = new OSS({
 			accessKeyId,
 			accessKeySecret,
 			bucket,
 			region,
 			secure,
+			endpoint,
+			cname,
 			authorizationV4: true
 		})
 	}

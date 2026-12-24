@@ -10,6 +10,10 @@ export interface AliOSSOptions {
 	region: string
 	/** 是否使用 HTTPS 协议生成签名地址，默认 `true`。 */
 	secure?: boolean
+	/** 自定义 Endpoint 或绑定到 Bucket 的自定义域名，设置后优先使用，例如 `https://storage.example.com`。 */
+	endpoint?: string
+	/** 是否使用自定义域名(CNAME)访问，使用自有域名作为 endpoint 时应开启。 */
+	cname?: boolean
 }
 
 /**
