@@ -166,12 +166,10 @@ export class AliOSS {
 		}
 
 		const configHeaders = this.resolveHeaders(config.headers, 'config.headers')
-		if (
-			!(
-				config.queries === undefined ||
-				(typeof config.queries === 'object' && config.queries !== null && !Array.isArray(config.queries))
-			)
-		) {
+		if (!(
+			config.queries === undefined ||
+			(typeof config.queries === 'object' && config.queries !== null && !Array.isArray(config.queries))
+		)) {
 			throw new TypeError('config.queries must be an object')
 		}
 		const configQueries: Record<string, string> = {}
@@ -203,12 +201,13 @@ export class AliOSS {
 	 * @param options OSS 连接配置。AccessKey 应具备目标 Bucket 所需的最小权限。
 	 */
 	constructor(options: AliOSSOptions) {
-		const { accessKeyId, accessKeySecret, bucket, region } = options
+		const { accessKeyId, accessKeySecret, bucket, region, secure = true } = options
 		this.client = new OSS({
 			accessKeyId,
 			accessKeySecret,
 			bucket,
 			region,
+			secure,
 			authorizationV4: true
 		})
 	}

@@ -8,6 +8,8 @@ export interface AliOSSOptions {
 	bucket: string
 	/** Bucket 所在区域，例如 `oss-cn-hangzhou`。 */
 	region: string
+	/** 是否使用 HTTPS 协议生成签名地址，默认 `true`。 */
+	secure?: boolean
 }
 
 /**
